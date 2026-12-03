@@ -13,6 +13,7 @@ Implementation descriptions were checked against the source on November 17, 2026
 - [Architecture and repository](#architecture-and-repository)
 - [Technology constraints and stack](#technology-constraints-and-stack)
 - [Optional Apache Ignite connection](#optional-apache-ignite-connection)
+- [Optional Redis connection](docs/REDIS.md)
 - [Running locally](#running-locally)
 - [Configuration](#configuration)
 - [Builds and tests](#builds-and-tests)
@@ -184,28 +185,10 @@ Until that decision is implemented, Cassandra writes must maintain every affecte
 
 ## Optional Apache Ignite connection
 
-Cassandra remains the CRM datastore. This development-only overlay adds a single
-in-memory Apache Ignite 2.18.0 node and enables a Spring-managed thin client.
-It creates no Ignite caches, moves no data, and does not expose Ignite to the host.
-
-```sh
-docker compose -f docker-compose.yml -f docker-compose.ignite.yml up -d --build
-docker compose -f docker-compose.yml -f docker-compose.ignite.yml logs app
-```
-
-Look for `Apache Ignite thin client connected to ignite:10800` in the app log.
-When explicitly enabled, the app requires a successful Ignite handshake to start.
-The base Compose setup does not enable the client or start Ignite. For a
-host-run backend with a locally accessible Ignite node, set
-`CRM_IGNITE_ENABLED=true` and, if needed, override
-`CRM_IGNITE_ADDRESS` (defaults to `127.0.0.1:10800`).
-For host-run development, also pass the same Java module flags as the overlay:
-`--add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED`
-(for example through `JAVA_TOOL_OPTIONS`).
-To exercise the Spring bean against a locally reachable test node, set
-`CRM_IGNITE_TEST_ADDRESS` and run
-`./gradlew :backend:test --tests '*IgniteClientConfigTest'`.
-This overlay does not configure production authentication, TLS, or persistence.
+Cassandra remains the CRM datastore. The optional Ignite overlay runs an
+authenticated single node with native disk persistence, a separate volume,
+and no published Ignite port. See [Ignite operations](docs/IGNITE.md) for
+first-time activation, credential bootstrap, validation, and deployment limits.
 
 ## Running locally
 

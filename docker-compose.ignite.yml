@@ -1,20 +1,51 @@
-# Optional, development-only overlay. Cassandra remains the CRM datastore.
+# Opt-in single-node durable storage. Cassandra remains the CRM datastore.
 services:
   ignite:
     image: apacheignite/ignite:2.18.0
     restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      CONFIG_URI: /opt/djc-crm/ignite-persistent.xml
+      IGNITE_WORK_DIR: /storage
+    volumes:
+      - ./ignite/persistent.xml:/opt/djc-crm/ignite-persistent.xml:ro
+      - ignite-data:/storage
+    networks:
+      ignite-private: {}
     healthcheck:
+      # Transport readiness only. The Spring startup check requires an active,
+      # authenticated cluster; initial activation is an operator step.
       test: ["CMD", "bash", "-c", "true > /dev/tcp/127.0.0.1/10800"]
       interval: 5s
       timeout: 3s
-      retries: 20
+      retries: 30
       start_period: 15s
 
   app:
     depends_on:
       ignite:
         condition: service_healthy
+    networks:
+      default: {}
+      ignite-private: {}
+    secrets:
+      - ignite-app-password
     environment:
       CRM_IGNITE_ENABLED: "true"
       CRM_IGNITE_ADDRESS: ignite:10800
+      CRM_IGNITE_USERNAME: ${CRM_IGNITE_USERNAME:-crm_app}
+      CRM_IGNITE_PASSWORD_FILE: /run/secrets/ignite-app-password
       JAVA_TOOL_OPTIONS: "--add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED"
+
+networks:
+  ignite-private:
+    internal: true
+
+volumes:
+  ignite-data:
+    external: true
+    name: ${CRM_IGNITE_VOLUME:-djc-crm-ignite-data}
+
+secrets:
+  ignite-app-password:
+    file: ${CRM_IGNITE_PASSWORD_SOURCE:?Set CRM_IGNITE_PASSWORD_SOURCE to an existing secret file outside the repository}
