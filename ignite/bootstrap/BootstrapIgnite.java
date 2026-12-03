@@ -1,4 +1,5 @@
 import java.io.IOException;
+import java.math.BigInteger;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -6,7 +7,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
-import java.util.HexFormat;
+import java.util.Locale;
 
 import org.apache.ignite.Ignition;
 import org.apache.ignite.cache.query.SqlFieldsQuery;
@@ -142,7 +143,7 @@ public final class BootstrapIgnite {
             Path candidate = Files.createTempFile(path.getParent(), ".password-", ".tmp",
                     PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
             try {
-                Files.writeString(candidate, HexFormat.of().formatHex(bytes) + "\n",
+                Files.writeString(candidate, String.format(Locale.ROOT, "%064x", new BigInteger(1, bytes)) + "\n",
                         StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING,
                         StandardOpenOption.SYNC);
                 Files.move(candidate, path, StandardCopyOption.ATOMIC_MOVE);
