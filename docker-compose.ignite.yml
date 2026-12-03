@@ -1,0 +1,64 @@
+# Opt-in single-node durable storage. Cassandra remains the CRM datastore.
+services:
+  ignite:
+    image: apacheignite/ignite:2.18.0
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      CONFIG_URI: /opt/djc-crm/ignite-persistent.xml
+      IGNITE_WORK_DIR: /storage
+    volumes:
+      - ./ignite/persistent.xml:/opt/djc-crm/ignite-persistent.xml:ro
+      - ignite-data:/storage
+    networks:
+      ignite-private: {}
+    healthcheck:
+      # TCP readiness here; the initializer verifies cluster and credentials.
+      test: ["CMD", "bash", "-c", "true > /dev/tcp/127.0.0.1/10800"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
+
+  ignite-init:
+    build: ./ignite/bootstrap
+    restart: "no"
+    depends_on:
+      ignite:
+        condition: service_healthy
+    networks:
+      ignite-private: {}
+    volumes:
+      - ignite-admin-credentials:/credentials/admin
+      - ignite-app-credentials:/credentials/app
+
+  app:
+    depends_on:
+      ignite-init:
+        condition: service_completed_successfully
+    networks:
+      default: {}
+      ignite-private: {}
+    volumes:
+      - ignite-app-credentials:/run/ignite-app:ro
+    environment:
+      CRM_IGNITE_ENABLED: "true"
+      CRM_IGNITE_ADDRESS: ignite:10800
+      CRM_IGNITE_USERNAME: crm_app
+      CRM_IGNITE_PASSWORD_FILE: /run/ignite-app/password
+      JAVA_TOOL_OPTIONS: "--add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED"
+
+networks:
+  ignite-private:
+    internal: true
+
+volumes:
+  ignite-data:
+    external: true
+    name: ${CRM_IGNITE_VOLUME:-djc-crm-ignite-data}
+  ignite-admin-credentials:
+    external: true
+    name: ${CRM_IGNITE_VOLUME:-djc-crm-ignite-data}-admin
+  ignite-app-credentials:
+    external: true
+    name: ${CRM_IGNITE_VOLUME:-djc-crm-ignite-data}-app
