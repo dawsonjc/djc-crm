@@ -187,8 +187,10 @@ Until that decision is implemented, Cassandra writes must maintain every affecte
 
 Cassandra remains the CRM datastore. The optional Ignite overlay runs an
 authenticated single node with native disk persistence, a separate volume,
-and no published Ignite port. See [Ignite operations](docs/IGNITE.md) for
-first-time activation, credential bootstrap, validation, and deployment limits.
+and no published Ignite port. Run `.\ignite\up.cmd` on Windows or
+`bash ignite/up.sh` on Linux/macOS. The launcher provisions persistent volumes
+and starts Compose; a one-time service handles activation and credential setup.
+See [Ignite operations](docs/IGNITE.md) for verification and deployment limits.
 
 ## Running locally
 

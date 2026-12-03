@@ -13,28 +13,39 @@ services:
     networks:
       ignite-private: {}
     healthcheck:
-      # Transport readiness only. The Spring startup check requires an active,
-      # authenticated cluster; initial activation is an operator step.
+      # TCP readiness here; the initializer verifies cluster and credentials.
       test: ["CMD", "bash", "-c", "true > /dev/tcp/127.0.0.1/10800"]
       interval: 5s
       timeout: 3s
       retries: 30
       start_period: 15s
 
-  app:
+  ignite-init:
+    build: ./ignite/bootstrap
+    restart: "no"
     depends_on:
       ignite:
         condition: service_healthy
     networks:
+      ignite-private: {}
+    volumes:
+      - ignite-admin-credentials:/credentials/admin
+      - ignite-app-credentials:/credentials/app
+
+  app:
+    depends_on:
+      ignite-init:
+        condition: service_completed_successfully
+    networks:
       default: {}
       ignite-private: {}
-    secrets:
-      - ignite-app-password
+    volumes:
+      - ignite-app-credentials:/run/ignite-app:ro
     environment:
       CRM_IGNITE_ENABLED: "true"
       CRM_IGNITE_ADDRESS: ignite:10800
-      CRM_IGNITE_USERNAME: ${CRM_IGNITE_USERNAME:-crm_app}
-      CRM_IGNITE_PASSWORD_FILE: /run/secrets/ignite-app-password
+      CRM_IGNITE_USERNAME: crm_app
+      CRM_IGNITE_PASSWORD_FILE: /run/ignite-app/password
       JAVA_TOOL_OPTIONS: "--add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED"
 
 networks:
@@ -45,7 +56,9 @@ volumes:
   ignite-data:
     external: true
     name: ${CRM_IGNITE_VOLUME:-djc-crm-ignite-data}
-
-secrets:
-  ignite-app-password:
-    file: ${CRM_IGNITE_PASSWORD_SOURCE:?Set CRM_IGNITE_PASSWORD_SOURCE to an existing secret file outside the repository}
+  ignite-admin-credentials:
+    external: true
+    name: ${CRM_IGNITE_VOLUME:-djc-crm-ignite-data}-admin
+  ignite-app-credentials:
+    external: true
+    name: ${CRM_IGNITE_VOLUME:-djc-crm-ignite-data}-app

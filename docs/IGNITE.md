@@ -1,87 +1,67 @@
-# Run disk-backed Ignite alongside Cassandra
+# Start disk-backed Ignite alongside Cassandra
 
-The Compose overlay runs one Apache Ignite 2.18.0 server with Native Persistence
-in its default data region and an FSYNC write-ahead log. The persisted page
-store, indexes, and WAL live on the external volume mounted at `/storage`.
-Ignite still keeps hot pages in RAM. The external volume and fixed consistent
-node ID make container recreation safe for Ignite data; neither is a backup.
+From the repository root, with Docker running:
 
-The app uses Ignite's thin client from a private Compose network, with no
-published Ignite ports. Cassandra is still the source of truth for all
-existing CRM data. This overlay creates no CRM caches/tables in Ignite, and
-there is no migration or dual write.
+| Platform | Command |
+| --- | --- |
+| Windows (PowerShell or Command Prompt) | `.\ignite\up.cmd` |
+| Linux/macOS | `bash ignite/up.sh` |
 
-## First boot, on a new empty Ignite volume only
+Use the same command the first time and on later starts. The launcher creates
+missing named volumes and runs Compose. The `ignite-init` service activates a
+new cluster, generates distinct administrator and application passwords, rotates
+the built-in credential, and verifies the app connection before Spring starts.
+It does not echo passwords or require typing SQL on a new installation. On a
+restart it reuses existing credentials. The base Compose stack without the
+overlay is unchanged.
 
-1. Create a Docker volume: `docker volume create djc-crm-ignite-data`. If you
-   choose another name, set `CRM_IGNITE_VOLUME` to match. Keep it separate from
-   Cassandra's volume.
-2. Put a generated app password in a restricted, single-line file **outside**
-   the checkout. Set `CRM_IGNITE_PASSWORD_SOURCE` to that file's path. Compose
-   mounts it only into Spring; don't put the password itself in `.env`.
-3. Start **only Ignite**, so no other application shares its private network
-   while the default administrator still has its bootstrap password:
+```sh
+docker compose -f docker-compose.yml -f docker-compose.ignite.yml logs ignite-init app
+```
 
-   ```sh
-   docker compose -f docker-compose.yml -f docker-compose.ignite.yml up -d ignite
-   docker compose -f docker-compose.yml -f docker-compose.ignite.yml exec ignite      /opt/ignite/apache-ignite/bin/control.sh --host 127.0.0.1 --user ignite --set-state ACTIVE
-   ```
+Look for `Ignite initialization complete; authenticated app access is ready`
+and `Apache Ignite thin client connected to active cluster at ignite:10800`.
 
-   The second command prompts for the bootstrap password on a brand-new node
-   (Apache's built-in password is `ignite`). Do not reset a pre-existing cluster.
-4. From inside that container, open SQLLine against loopback as the bootstrap
-   administrator; disable SQLLine history during setup.
+## What persists
 
-   ```sh
-   docker compose -f docker-compose.yml -f docker-compose.ignite.yml exec ignite      /opt/ignite/apache-ignite/bin/sqlline.sh --historyFile=/dev/null      -u 'jdbc:ignite:thin://127.0.0.1:10800;user=ignite;password=ignite'
-   ```
+The Ignite node has Native Persistence enabled in its default data region and
+uses an FSYNC write-ahead log. Data, indexes, and the WAL live in the external
+`djc-crm-ignite-data` volume. Only the initializer sees the administrator
+credential volume (`djc-crm-ignite-data-admin`); Spring mounts just the
+application credential volume (`djc-crm-ignite-data-app`) read-only. Stop or
+recreate containers without removing those volumes. Back up and restore all
+three as a matched set. To use a different set, export `CRM_IGNITE_VOLUME`
+in your shell before running the launcher; the two credential names are
+derived from it.
 
-   In that SQL session, rotate the bootstrap password and create the app user
-   with the same password as the secret file. Replace both placeholders with
-   distinct generated credentials (use URL-safe passwords to avoid SQL quoting
-   issues). Do not record the session or paste credentials into shell arguments.
+Ignite has a private Compose network and no host port. Cassandra is still the
+source of truth for all existing CRM records. The Ignite overlay does not
+create CRM tables, migrate data, or change Cassandra's volume.
 
-   ```sql
-   ALTER USER "ignite" WITH PASSWORD '<new-admin-password>';
-   CREATE USER "crm_app" WITH PASSWORD '<contents-of-the-app-password-file>';
-   ```
+## Existing manually configured node
 
-   Verify the rotated admin login before proceeding. Keep the new admin
-   credential separately. `crm_app` is an application identity, not
-   fine-grained database authorization in open-source Ignite.
-5. Start the application with the overlay:
-
-   ```sh
-   docker compose -f docker-compose.yml -f docker-compose.ignite.yml up -d --build
-   docker compose -f docker-compose.yml -f docker-compose.ignite.yml logs app
-   ```
-
-   Spring logs `Apache Ignite thin client connected to active cluster at
-   ignite:10800` after authenticating and reading the cluster state. It fails
-   startup if the explicitly enabled node isn't accessible and ACTIVE. The
-   container health check covers only the listener; it does not activate
-   Ignite. The ordinary Compose setup without this overlay is unchanged.
+If you already initialized Ignite using the previous manual setup, the
+launcher won't guess or reset a changed administrator password. It will stop
+if the matching credentials aren't available. Keep using the same data volume,
+and securely seed the two credential volumes with the **existing** passwords
+for the `ignite` and `crm_app` accounts before starting the upgraded stack.
+Use a restricted single-line file named `password` at the root of each
+volume. Don't remove the data volume, re-enable the factory password, or copy
+either secret into the repo, shell arguments, or logs.
 
 ## Operational boundaries
 
-- This is a durable single-host configuration, **not HA**. It does not make the
-  rest of the CRM production-ready. Before accepting production data, configure
-  and test encrypted transport where required (this overlay does not enable
-  TLS), confirm firewall/network isolation, set resource and disk alerts, and
-  test backup and restoration on another volume. Keep the bootstrap user
-  rotated and the app password in managed secret storage.
-- Don't put a second Ignite node on this volume or scale this service in place.
-  For HA, plan separate disks and consistent IDs per node, discovery,
-  backups/replication, rolling upgrades, and TLS before cutover.
-- After an ordinary recreation, verify cluster state and data before using it.
-  Never drop Cassandra or remove the Ignite volume to fix startup.
-- To run the optional read-only Spring smoke test against a reachable node,
-  set `CRM_IGNITE_TEST_ADDRESS`, `CRM_IGNITE_TEST_USERNAME`, and
-  `CRM_IGNITE_TEST_PASSWORD_FILE`, then run
-  `./gradlew :backend:test --tests '*IgniteClientConfigTest'`. By default the
-  test suite does not require a running Ignite node. For a host-run app use
-  `CRM_IGNITE_ENABLED=true`, `CRM_IGNITE_ADDRESS`, `CRM_IGNITE_USERNAME`,
-  `CRM_IGNITE_PASSWORD_FILE`, and the module-opening JVM flags from the overlay.
+- This is a durable, authenticated **single-host** setup, not HA. Use a private
+  host, configure TLS where the connection crosses an untrusted boundary, and
+  test backups and restores before accepting production data. This overlay
+  does not enable TLS. Record where the volume backups and credentials are
+  managed. A durable volume alone is not a backup.
+- Don't scale this service in place. HA needs separate disks and consistent IDs
+  per node, cluster discovery, replication, and a tested upgrade plan.
+- For a read-only Spring smoke test against an accessible cluster, set
+  `CRM_IGNITE_TEST_ADDRESS`, `CRM_IGNITE_TEST_USERNAME`, and
+  `CRM_IGNITE_TEST_PASSWORD_FILE`. Run
+  `./gradlew :backend:test --tests '*IgniteClientConfigTest'`.
+  The ordinary test suite does not require Ignite.
 
-See Apache's [Native Persistence](https://ignite.apache.org/docs/ignite2/latest/persistence/native-persistence)
-and [authentication](https://ignite.apache.org/docs/ignite2/latest/security/authentication) docs.
+See Apache's [Ignite Native Persistence documentation](https://ignite.apache.org/docs/ignite2/latest/persistence/native-persistence).
