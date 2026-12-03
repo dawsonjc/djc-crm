@@ -7,9 +7,9 @@ import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsPlugin
 
 plugins {
     val kobwebVersion: String = "0.25.1"
-    kotlin("multiplatform") version "2.4.21"
-    kotlin("plugin.compose") version "2.4.21"
-    kotlin("plugin.serialization") version "2.4.21"
+    kotlin("multiplatform") version "2.5.0"
+    kotlin("plugin.compose") version "2.5.0"
+    kotlin("plugin.serialization") version "2.5.0"
     id("com.varabyte.kobweb.application") version "$kobwebVersion"
 }
 
@@ -34,7 +34,7 @@ kotlin {
     jvmToolchain(27)
     configAsKobwebApplication(includeServer = true)
 
-    // Kotlin 2.4 supports JVM 26 bytecode; its compiler and server run on JDK 27.
+    // Keep JVM 26 bytecode aligned with JavaCompile.release; build and run on JDK 27.
     jvm {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_26)
     }

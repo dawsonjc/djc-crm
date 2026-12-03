@@ -12,6 +12,7 @@ Implementation descriptions were checked against the source on November 17, 2026
 - [Current implementation](#current-implementation)
 - [Architecture and repository](#architecture-and-repository)
 - [Technology constraints and stack](#technology-constraints-and-stack)
+- [Optional Apache Ignite connection](#optional-apache-ignite-connection)
 - [Running locally](#running-locally)
 - [Configuration](#configuration)
 - [Builds and tests](#builds-and-tests)
@@ -156,12 +157,12 @@ Scala.js and Kotlin/JS produce JavaScript for browsers. Node/npm tooling, CSS fr
 
 | Area | Configured technology |
 |---|---|
-| Java runtime/toolchain | Java 27; auth-service bytecode targets JVM 26, Kotlin's current maximum |
+| Java runtime/toolchain | Java 27; auth-service bytecode targets JVM 26 |
 | Gradle wrapper | 9.8.2, with distribution checksum verification |
 | Backend | Spring Boot 4.1.2, Spring Web MVC, Spring Data Cassandra; Jackson 3.2.4 |
 | Main-app views | JSP/JSTL 3.0.2, Spring Boot-managed Tomcat 11 / Servlet 6.1 |
 | Main-app browser code | Scala 3.10.0, Scala.js 1.22.0, scalajs-dom 2.8.1, Udash jQuery 3.4.0; Scala.js Gradle plugin 2.3.0 |
-| Administration app | Kotlin 2.4.21, Kobweb 0.25.1, Compose runtime 1.12.1 / HTML 1.12.2 |
+| Administration app | Kotlin 2.5.0, Kobweb 0.25.1, Compose runtime 1.12.1 / HTML 1.12.2 |
 | Shared Kotlin serialization | kotlinx.serialization JSON 1.12.0 |
 | Database image | Cassandra 5.0.9; existing databases require a planned upgrade |
 | Browser build runtime | Gradle-managed Node.js 26.12.1; Kotlin's supported Yarn Classic 1.22.22 |
@@ -180,6 +181,31 @@ See [the technology upgrade notes](docs/TECHNOLOGY_UPGRADE_2026-10.md) before re
 A Java-based relational alternative such as H2 is under consideration to reduce development overhead from query-specific projections. No H2 dependency, relational schema, or migration has been implemented, and Cassandra should not be described as a permanent product requirement. A database change would require deliberate repository/model/query changes and a plan for any retained data.
 
 Until that decision is implemented, Cassandra writes must maintain every affected projection. Adding another storage backend is not a connection-string-only change.
+
+## Optional Apache Ignite connection
+
+Cassandra remains the CRM datastore. This development-only overlay adds a single
+in-memory Apache Ignite 2.18.0 node and enables a Spring-managed thin client.
+It creates no Ignite caches, moves no data, and does not expose Ignite to the host.
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.ignite.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.ignite.yml logs app
+```
+
+Look for `Apache Ignite thin client connected to ignite:10800` in the app log.
+When explicitly enabled, the app requires a successful Ignite handshake to start.
+The base Compose setup does not enable the client or start Ignite. For a
+host-run backend with a locally accessible Ignite node, set
+`CRM_IGNITE_ENABLED=true` and, if needed, override
+`CRM_IGNITE_ADDRESS` (defaults to `127.0.0.1:10800`).
+For host-run development, also pass the same Java module flags as the overlay:
+`--add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED`
+(for example through `JAVA_TOOL_OPTIONS`).
+To exercise the Spring bean against a locally reachable test node, set
+`CRM_IGNITE_TEST_ADDRESS` and run
+`./gradlew :backend:test --tests '*IgniteClientConfigTest'`.
+This overlay does not configure production authentication, TLS, or persistence.
 
 ## Running locally
 

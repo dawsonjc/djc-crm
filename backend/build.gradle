@@ -20,6 +20,7 @@ repositories {
 dependencies {
     implementation 'com.bucket4j:bucket4j_jdk17-core:8.21.0'
     implementation 'com.github.ben-manes.caffeine:caffeine'
+    implementation 'org.apache.ignite:ignite-core:2.18.0'
     implementation 'org.springframework.boot:spring-boot-starter-data-cassandra'
     implementation 'org.springframework.boot:spring-boot-starter-data-rest'
     implementation 'org.springframework.boot:spring-boot-starter-freemarker'
@@ -40,6 +41,9 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    if (System.getenv("CRM_IGNITE_TEST_ADDRESS")) {
+        jvmArgs "--add-opens=java.base/java.nio=ALL-UNNAMED", "--add-opens=java.base/java.util=ALL-UNNAMED"
+    }
 }
 
 jar {
