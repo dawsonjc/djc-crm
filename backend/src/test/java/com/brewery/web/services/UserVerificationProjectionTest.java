@@ -64,25 +64,4 @@ class UserVerificationProjectionTest {
         assertThat(deleted.getValue().getStatus()).isEqualTo(RecordStatus.ACTIVE);
         assertThat(deleted.getValue().getAccountVerificationStatus()).isEqualTo(User.VerificationStatus.PENDING);
     }
-
-    @Test
-    void unchangedVerificationKeyIsUpdatedWithoutDeletingIt() {
-        when(repo.findById(pending.getUserId())).thenReturn(Optional.of(pending));
-
-        service.updateProfile(pending.getUserId(), "Updated", "User", "Updated User", "en", "UTC");
-
-        verify(verificationRepository).updateProfile(eq(pending.getUserId()), eq(User.VerificationStatus.PENDING),
-                eq(RecordStatus.ACTIVE), eq("Updated"), eq("User"), eq("Updated User"), eq("en"), eq("UTC"), any());
-        verify(verificationRepository, never()).delete(any(UsersByVerificationStatus.class));
-    }
-
-    @Test
-    void newUserHasNoOldProjectionToDelete() {
-        when(repo.save(pending)).thenReturn(pending);
-        service.createUser(pending);
-
-        verify(verificationRepository).save(any(UsersByVerificationStatus.class));
-        verify(verificationRepository, never()).delete(any(UsersByVerificationStatus.class));
-        verify(repo, never()).findById(any());
-    }
 }

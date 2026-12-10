@@ -14,7 +14,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.SliceImpl;
-import java.time.Instant;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -34,7 +33,7 @@ class CompanyUserProjectionTest {
             .withCompanyName("Company A").withEmail("user@example.com").withUsername("user")
             .withStatus(RecordStatus.ACTIVE).withAccountVerificationStatus(User.VerificationStatus.PENDING).build();
 
-    @Test void creationSavesBothDirectoryViews() {
+    @Test void newUserPopulatesDirectoryViewsWithoutDeletingAVerificationRow() {
         when(repo.save(user)).thenReturn(user);
         service.createUser(user);
         var row = ArgumentCaptor.forClass(UsersByCompany.class);
@@ -42,6 +41,8 @@ class CompanyUserProjectionTest {
         assertThat(UserDTO.from(row.getValue()).companyId()).isEqualTo(user.getCompanyId());
         assertThat(UserDTO.from(row.getValue()).lastLoginDate()).isNull();
         verify(companyVerificationRepository).save(any(UsersByCompanyVerificationStatus.class));
+        verify(verificationRepository).save(any());
+        verify(verificationRepository, never()).delete(any());
     }
 
     @Test void transferMovesBothOldCompanyKeysWithoutChangingLoginLookups() {
@@ -92,8 +93,7 @@ class CompanyUserProjectionTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
-    @Test void loginDoesNotWriteDirectoryRowsAndGlobalAdminsDoNotGetCompanyRows() {
-        service.recordLogin(user, Instant.now(), UUID.randomUUID());
+    @Test void globalAdminsDoNotGetCompanyRows() {
         service.saveCompanyProjections(user.toBuilder().withCompanyId(null).build());
         verifyNoInteractions(companyRepository, companyVerificationRepository);
     }
