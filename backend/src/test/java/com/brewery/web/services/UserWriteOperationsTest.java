@@ -54,6 +54,7 @@ class UserWriteOperationsTest {
         verify(verificationRepository).recordLogin(user.getUserId(), User.VerificationStatus.PENDING,
                 RecordStatus.ACTIVE, loginDate);
         verifyNoMoreInteractions(repo, verificationRepository);
+        verifyNoInteractions(companyRepository, companyVerificationRepository);
         verifyNoInteractions(emailRepository, usernameRepository);
         assertThat(updated.getLastLoginDate()).isEqualTo(loginDate);
         assertThat(updated.getAuthApiToken()).isEqualTo(token);
@@ -63,7 +64,7 @@ class UserWriteOperationsTest {
     }
 
     @Test
-    void profileEditOnlyUpdatesProfileColumnsInTheTwoProfileTables() {
+    void profileEditUpdatesTheExistingRowsWithoutDeletingAnUnchangedVerificationKey() {
         when(repo.findById(user.getUserId())).thenReturn(Optional.of(user));
 
         User updated = service.updateProfile(user.getUserId(), "First", "Last", "First Last", "en", "UTC");
@@ -72,6 +73,7 @@ class UserWriteOperationsTest {
                 eq("en"), eq("UTC"), any());
         verify(verificationRepository).updateProfile(eq(user.getUserId()), eq(User.VerificationStatus.PENDING),
                 eq(RecordStatus.ACTIVE), eq("First"), eq("Last"), eq("First Last"), eq("en"), eq("UTC"), any());
+        verify(verificationRepository, never()).delete(any());
         verify(repo, never()).save(any(User.class));
         verifyNoInteractions(emailRepository, usernameRepository);
         assertThat(updated.getPassword()).isEqualTo(user.getPassword());
